@@ -1,9 +1,12 @@
-const CACHE = "linkoteca-v26-local";
+const CACHE = "linkoteca-v27-local";
 const ASSETS = [
   "/",
   "/index.html",
   "/styles.css",
   "/app.js",
+  "/repository-list.js",
+  "/styles.css?v=23",
+  "/app.js?v=29",
   "/manifest.webmanifest",
   "/icon.png",
   "/icon-512.png",

@@ -7,7 +7,7 @@
     <title>Linkoteca</title>
     <link rel="icon" href="/icon.png?v=28" type="image/png">
     <link rel="manifest" href="/manifest.webmanifest?v=19">
-    <link rel="stylesheet" href="/styles.css?v=22">
+    <link rel="stylesheet" href="/styles.css?v=23">
   </head>
   <body>
     <div class="app-shell">
@@ -29,6 +29,10 @@
           <button id="allLinksButton" class="sidebar-button active" type="button">
             <span class="button-left"><span class="icon" style="--icon: url('/icons/library.svg')"></span>Todos</span>
             <span id="allCount" class="count">0</span>
+          </button>
+          <button id="repositoriesButton" class="sidebar-button" type="button">
+            <span class="button-left"><span class="icon" style="--icon: url('/icons/github.svg')"></span>Repositorios</span>
+            <span id="repositoryCount" class="count">0</span>
           </button>
           <button id="duplicatesButton" class="sidebar-button" type="button">
             <span class="button-left"><span class="icon" style="--icon: url('/icons/copy.svg')"></span>Duplicados</span>
@@ -110,6 +114,18 @@
               Agregar
             </button>
           </form>
+        </section>
+
+        <section id="repositoryFilters" class="repository-filters" aria-label="Filtros de repositorios" hidden>
+          <label>Carpeta
+            <select id="repositoryFolder"></select>
+          </label>
+          <label>Mostrar
+            <select id="repositoryKind">
+              <option value="repos">Solo repositorios</option>
+              <option value="all">Todos los enlaces</option>
+            </select>
+          </label>
         </section>
 
         <section id="gallery" class="gallery" aria-live="polite"></section>
@@ -313,6 +329,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script src="/app.js?v=28" type="module"></script>
+    <script src="/app.js?v=29" type="module"></script>
   </body>
 </html>

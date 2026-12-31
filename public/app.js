@@ -1,3 +1,5 @@
+import { buildRepositoryIndex, filterRepositoryRows } from "./repository-list.js";
+
 function loadCollapsedGroupIds() {
   try {
     const value = JSON.parse(localStorage.getItem("linkotecaCollapsedGroups") || "[]");
@@ -14,6 +16,8 @@ function loadSidebarCollapsed() {
 const state = {
   db: null,
   activeCategoryId: "all",
+  repositoryIndex: null,
+  repositorySearch: "",
   allDateFilter: "today",
   search: "",
   folderSearch: "",
@@ -39,6 +43,11 @@ const els = {
   sidebarToggleButton: document.querySelector("#sidebarToggleButton"),
   allLinksButton: document.querySelector("#allLinksButton"),
   allCount: document.querySelector("#allCount"),
+  repositoriesButton: document.querySelector("#repositoriesButton"),
+  repositoryCount: document.querySelector("#repositoryCount"),
+  repositoryFilters: document.querySelector("#repositoryFilters"),
+  repositoryFolder: document.querySelector("#repositoryFolder"),
+  repositoryKind: document.querySelector("#repositoryKind"),
   duplicatesButton: document.querySelector("#duplicatesButton"),
   duplicatesCount: document.querySelector("#duplicatesCount"),
   trashButton: document.querySelector("#trashButton"),
@@ -667,6 +676,7 @@ function renderCategories() {
     els.categoryList.append(createCategoryRow(category, counts));
   }
   els.allLinksButton.classList.toggle("active", state.activeCategoryId === "all");
+  els.repositoriesButton.classList.toggle("active", state.activeCategoryId === "repositories");
   els.duplicatesButton.classList.toggle("active", state.activeCategoryId === "duplicates");
   els.trashButton.classList.toggle("active", state.activeCategoryId === "trash");
 }
@@ -692,7 +702,108 @@ function renderHeader(links) {
   els.libraryStats.textContent = `${links.length} visibles · ${total} enlaces · ${folders} carpetas`;
 }
 
+function refreshRepositoryIndex() {
+  state.repositoryIndex = buildRepositoryIndex(state.db);
+  const { options, count } = state.repositoryIndex;
+  els.repositoryCount.textContent = count;
+  const scope = els.repositoryFolder.value || "all";
+  els.repositoryFolder.replaceChildren(...options.map(({ label, value }) => new Option(label, value)));
+  if (options.some(option => option.value === scope)) {
+    els.repositoryFolder.value = scope;
+  } else {
+    els.repositoryFolder.value = "all";
+    if (state.activeCategoryId === "repositories") clearLinkSelection();
+  }
+}
+
+function selectRepositoryDestination() {
+  const scope = els.repositoryFolder.value;
+  if (scope.startsWith("folder:")) els.linkCategoryInput.value = scope.slice(7);
+  else els.linkCategoryInput.value = "";
+}
+
+function renderRepositoryList(rows) {
+  const total = els.repositoryKind.value === "all"
+    ? state.repositoryIndex.rows.length : state.repositoryIndex.count;
+  els.activeTitle.textContent = "Repositorios";
+  els.libraryStats.textContent = `${rows.length} de ${total} ${total === 1 ? "enlace" : "enlaces"}`;
+  els.gallery.replaceChildren();
+  els.emptyState.hidden = rows.length > 0;
+  if (!rows.length) {
+    els.emptyState.textContent = state.repositorySearch.trim()
+      ? "No hay coincidencias para esta búsqueda."
+      : els.repositoryKind.value === "all" ? "No hay enlaces en esta selección."
+        : "No hay repositorios reconocidos. Puedes elegir «Todos los enlaces».";
+    return;
+  }
+
+  const table = document.createElement("table");
+  table.className = "repository-table";
+  table.setAttribute("aria-label", "Enlaces de la biblioteca");
+  table.innerHTML = `
+    <thead><tr>
+      <th scope="col">Nombre</th>
+      <th scope="col">Descripción</th>
+      <th scope="col" aria-label="Acciones"></th>
+    </tr></thead>`;
+  const body = table.createTBody();
+  for (const { link, name, path, description } of rows) {
+    const row = body.insertRow();
+    const selected = state.selectedLinkIds.has(link.id);
+    row.classList.toggle("selected", selected);
+    const title = row.insertCell();
+    const control = document.createElement(state.selectionMode ? "button" : "a");
+    control.className = "repository-name";
+    control.textContent = name;
+    if (state.selectionMode) {
+      control.type = "button";
+      control.setAttribute("aria-pressed", String(selected));
+      control.setAttribute("aria-label", (selected ? "Deseleccionar " : "Seleccionar ") + name);
+      control.insertAdjacentHTML("afterbegin", `<span class="link-selection-checkbox" aria-hidden="true">${selected ? icon("check") : ""}</span>`);
+      row.addEventListener("click", () => {
+        const position = row.sectionRowIndex;
+        toggleLinkSelection(link.id);
+        els.gallery.querySelectorAll(".repository-name")[position]?.focus({ preventScroll: true });
+      });
+    } else {
+      control.href = link.url;
+      control.target = "_blank";
+      control.rel = "noopener noreferrer";
+      control.title = link.url;
+    }
+    const location = document.createElement("small");
+    location.textContent = path;
+    title.append(control, location);
+    const text = row.insertCell();
+    text.textContent = description || "Sin descripción";
+    text.classList.toggle("missing-description", !description);
+    const actions = row.insertCell();
+    if (!state.selectionMode) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "group-action-button";
+      edit.innerHTML = icon("settings");
+      edit.title = "Editar enlace";
+      edit.setAttribute("aria-label", "Editar " + name);
+      edit.addEventListener("click", () => openDetailDialog(link.id));
+      actions.append(edit);
+    }
+  }
+  els.gallery.append(table);
+}
+
 function renderGallery() {
+  const inRepositories = state.activeCategoryId === "repositories";
+  els.repositoryFilters.hidden = !inRepositories;
+  els.gallery.classList.toggle("repository-list", inRepositories);
+  if (inRepositories) {
+    const rows = filterRepositoryRows(state.repositoryIndex, els.repositoryFolder.value,
+      els.repositoryKind.value === "all", state.repositorySearch);
+    pruneLinkSelection(rows.map(row => row.link));
+    renderSelectionControls();
+    renderRepositoryList(rows);
+    return;
+  }
   const links = filteredLinks();
   pruneLinkSelection(links);
   renderSelectionControls();
@@ -790,8 +901,13 @@ function renderGallery() {
 }
 
 function render() {
+  refreshRepositoryIndex();
+  const inRepositories = state.activeCategoryId === "repositories";
+  els.searchInput.value = inRepositories ? state.repositorySearch : state.search;
+  els.searchInput.placeholder = inRepositories ? "Buscar por nombre o descripción" : "Buscar enlaces, carpetas o plataformas";
   renderSidebarState();
   renderCategoryOptions();
+  if (inRepositories) selectRepositoryDestination();
   renderCategories();
   renderAllDateFilter();
   renderGallery();
@@ -1195,6 +1311,18 @@ els.allLinksButton.addEventListener("click", () => {
   activateView("all");
 });
 
+els.repositoriesButton.addEventListener("click", () => {
+  activateView("repositories");
+});
+
+for (const filter of [els.repositoryFolder, els.repositoryKind]) {
+  filter.addEventListener("change", () => {
+    clearLinkSelection();
+    if (filter === els.repositoryFolder) selectRepositoryDestination();
+    renderGallery();
+  });
+}
+
 els.duplicatesButton.addEventListener("click", () => {
   activateView("duplicates");
 });
@@ -1220,7 +1348,8 @@ els.emptyTrashButton.addEventListener("click", () => {
 });
 
 els.searchInput.addEventListener("input", (event) => {
-  state.search = event.target.value;
+  if (state.activeCategoryId === "repositories") state.repositorySearch = event.target.value;
+  else state.search = event.target.value;
   renderGallery();
 });
 
